@@ -114,15 +114,15 @@ input, select, textarea {
   padding: 9px 12px; outline: none; width: 100%;
 }
 input:focus, select:focus, textarea:focus { border-color: var(--navy); box-shadow: 0 0 0 3px rgba(93, 197, 233, 0.35); }
-.password-wrap { position: relative; }
-.password-wrap input { padding-right: 42px; }
+.password-wrap { position: relative; display: block; }
+.password-wrap input { padding-right: 44px; }
 .password-toggle {
-  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
-  width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px;
-  background: transparent; color: var(--muted); cursor: pointer;
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  z-index: 2; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px;
+  background: transparent; color: var(--navy); cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
 }
-.password-toggle:hover { color: var(--navy); background: var(--navy-50); }
+.password-toggle:hover { color: var(--navy-600, var(--navy)); background: var(--navy-50); }
 .password-toggle:focus-visible { outline: 3px solid var(--sky); outline-offset: 1px; }
 input[type='checkbox'] { width: auto; accent-color: var(--navy); }
 .check { display: flex; align-items: center; gap: 8px; font-weight: 500; margin: 4px 0; cursor: pointer; }

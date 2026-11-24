@@ -79,8 +79,10 @@
 <main>
   <section>
     <h1>Inkomoko USSD simulator</h1>
-    <p class="lede">Same session rules as the sample gateway: <strong>Dial</strong> opens a new session, each <strong>Send</strong> continues it with the latest reply, and a closed session cannot be resumed. The request is the FDI JSON body for <code>/api/ussd</code>.</p>
+    <p class="lede">Same session rules as the sample gateway: <strong>Dial</strong> opens a new session, each <strong>Send</strong> continues it with the latest reply, and a closed session cannot be resumed. The request is the FDI JSON body for <code>/api/ussd/fdi</code>.</p>
     <div class="panel">
+      <label for="endpoint">Endpoint</label>
+      <input id="endpoint" value="http://172.236.29.235:8093/api/ussd/fdi" autocomplete="off" spellcheck="false">
       <label for="msisdn">Phone (MSISDN)</label>
       <input id="msisdn" value="250788000001" inputmode="numeric" autocomplete="off">
       <label for="network">Network</label>
@@ -168,16 +170,26 @@
       newRequest: isNew ? 1 : 0
     };
     $("screen").textContent = "...";
+    const endpoint = $("endpoint").value.trim().replace(/\/+$/, "") || "/api/ussd/fdi";
     try {
-      const res = await fetch("/api/ussd", {
+      const res = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
         body: JSON.stringify(body)
       });
-      const data = await res.json();
+      const raw = await res.text();
+      let data;
+      try {
+        data = raw ? JSON.parse(raw) : {};
+      } catch (parseErr) {
+        $("screen").textContent = "Non-JSON response (" + res.status + "):\n" + (raw || "(empty)").slice(0, 500);
+        $("meta").textContent = endpoint;
+        setState("stop", "Error");
+        return;
+      }
       const open = res.ok && data.continueSession === 1;
       $("screen").textContent = data.text || (data.message || JSON.stringify(data));
-      $("meta").textContent = "session " + session.id + "\nappRef " + (data.appRef || "-") + " · " + (open ? "FC continue" : "FB end");
+      $("meta").textContent = endpoint + "\nsession " + session.id + "\nappRef " + (data.appRef || "-") + " · " + (open ? "FC continue" : "FB end");
       if (!open) {
         session = null;
         setLive(false);
@@ -187,7 +199,9 @@
         setState("go", "In session");
       }
     } catch (e) {
-      $("screen").textContent = "Request failed: " + e.message;
+      $("screen").textContent = "Request failed: " + e.message
+        + (endpoint.indexOf("://") >= 0 ? "\n\nIf this is a cross-origin call, the server must allow CORS from this page." : "");
+      $("meta").textContent = endpoint;
       setState("stop", "Error");
     }
   }

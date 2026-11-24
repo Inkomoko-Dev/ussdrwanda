@@ -102,6 +102,8 @@ public class UssdController {
     //  FDI / Efashe — POST /api/ussd/fdi
     // ══════════════════════════════════════════════════════════════════════
 
+    /** CORS allowed so the static simulator can call a remote host from another origin. */
+    @CrossOrigin(origins = "*", allowedHeaders = "*")
     @PostMapping(path = "/fdi", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "FDI USSD gateway",
             description = "JSON contract: sessionId, gwRef, gwTstamp, msisdn, networkCode, serviceCode, userInput → text, continueSession")
