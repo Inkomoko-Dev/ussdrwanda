@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 720" role="img" aria-labelledby="title desc">
+  <title id="title">System context — Inkomoko USSD</title>
+  <desc id="desc">Customers reach the service only through Comviva or FDI. Staff use the portal. Omnichannel holds loans and Mobile Money. PostgreSQL holds PIN hashes, sessions, and audit.</desc>
+  <defs>
+    <style>
+      .f { font-family: "Avenir Next", Avenir, Helvetica, sans-serif; }
+      .k { font-size: 12px; font-weight: 600; letter-spacing: 1.4px; fill: #C2412D; }
+      .km { font-size: 12px; font-weight: 600; letter-spacing: 1.4px; fill: #6E655C; }
+      .title { font-size: 26px; font-weight: 600; fill: #1A2433; }
+      .sub { font-size: 14px; fill: #5C6570; }
+      .h { font-size: 16px; font-weight: 600; fill: #1A2433; }
+      .hw { font-size: 16px; font-weight: 600; fill: #F7F3EA; }
+      .b { font-size: 13px; fill: #5C6570; }
+      .bw { font-size: 13px; fill: #C9D4E2; }
+      .em { font-size: 13px; font-weight: 600; fill: #1A2433; }
+      .emw { font-size: 13px; font-weight: 600; fill: #F7F3EA; }
+      .tiny { font-size: 12px; font-weight: 600; letter-spacing: 0.8px; fill: #C2412D; }
+      .foot { font-size: 12px; fill: #3E4854; }
+      .card { fill: #FFFCF7; stroke: #E3D8C8; stroke-width: 1.25; }
+      .arr { stroke: #1A2433; stroke-width: 1.5; fill: none; }
+    </style>
+    <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M1 1.5 L8 5 L1 8.5" fill="none" stroke="#1A2433" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="720" fill="#F4F0E8"/>
+  <rect x="16" y="16" width="1088" height="688" fill="none" stroke="#E4D9C8"/>
+  <rect x="20" y="20" width="1080" height="680" fill="none" stroke="#E4D9C8" stroke-width="0.5"/>
+
+  <text x="36" y="48" class="f k">PLATE 01</text>
+  <text x="118" y="48" class="f km">SYSTEM CONTEXT</text>
+  <text x="36" y="80" class="f title">One service between the handset and core banking</text>
+  <text x="36" y="104" class="f sub">The phone never calls this API. Loan balances stay in Omnichannel. PIN hashes stay here.</text>
+
+  <!-- Left: who calls -->
+  <rect x="32" y="128" width="236" height="112" rx="14" class="card"/>
+  <text x="50" y="156" class="f tiny">HANDSET</text>
+  <text x="50" y="178" class="f h">Customer</text>
+  <text x="50" y="198" class="f b">Dials *662*105# or *311#</text>
+  <text x="50" y="216" class="f b">Does not call this API</text>
+
+  <rect x="32" y="252" width="236" height="112" rx="14" class="card"/>
+  <text x="50" y="280" class="f tiny">GATEWAY</text>
+  <text x="50" y="302" class="f h">Comviva</text>
+  <text x="50" y="322" class="f b">MTN and Airtel</text>
+  <text x="50" y="340" class="f em">POST /api/ussd</text>
+
+  <rect x="32" y="376" width="236" height="112" rx="14" class="card"/>
+  <text x="50" y="404" class="f tiny">GATEWAY</text>
+  <text x="50" y="426" class="f h">FDI / Efashe</text>
+  <text x="50" y="446" class="f b">JSON in, JSON out</text>
+  <text x="50" y="464" class="f em">POST /api/ussd/fdi</text>
+
+  <rect x="32" y="500" width="236" height="100" rx="14" class="card"/>
+  <text x="50" y="528" class="f tiny">BROWSER</text>
+  <text x="50" y="550" class="f h">Staff</text>
+  <text x="50" y="570" class="f b">/portal with a signed JWT</text>
+
+  <path class="arr" marker-end="url(#ah)" d="M268 308 H300"/>
+  <path class="arr" marker-end="url(#ah)" d="M268 432 H300"/>
+  <path class="arr" marker-end="url(#ah)" d="M268 550 H300"/>
+
+  <!-- Center: this process -->
+  <rect x="308" y="128" width="488" height="472" rx="18" fill="#10243F"/>
+  <text x="332" y="162" class="f tiny">THIS PROCESS</text>
+  <text x="332" y="190" class="f hw" style="font-size:22px">Inkomoko USSD</text>
+  <text x="332" y="212" class="f bw">Spring Boot 4 · Java 21 · one JAR</text>
+
+  <rect x="332" y="232" width="216" height="148" rx="12" fill="#173552" stroke="#2A4E74"/>
+  <text x="348" y="260" class="f tiny">01</text>
+  <text x="348" y="284" class="f hw">Adapters</text>
+  <text x="348" y="308" class="f bw">Comviva and FDI differ</text>
+  <text x="348" y="326" class="f bw">only in HTTP shape</text>
+  <text x="348" y="350" class="f bw">FC continues, FB ends</text>
+
+  <rect x="560" y="232" width="212" height="148" rx="12" fill="#173552" stroke="#2A4E74"/>
+  <text x="576" y="260" class="f tiny">02</text>
+  <text x="576" y="284" class="f hw">Session engine</text>
+  <text x="576" y="308" class="f bw">UssdFlowService</text>
+  <text x="576" y="326" class="f bw">One class per menu</text>
+  <text x="576" y="350" class="f bw">182-character screen cap</text>
+
+  <rect x="332" y="392" width="216" height="148" rx="12" fill="#173552" stroke="#2A4E74"/>
+  <text x="348" y="420" class="f tiny">03</text>
+  <text x="348" y="444" class="f hw">Local security</text>
+  <text x="348" y="468" class="f bw">bcrypt PIN, 3 tries</text>
+  <text x="348" y="486" class="f bw">then lockout</text>
+  <text x="348" y="510" class="f bw">Consent and audit</text>
+
+  <rect x="560" y="392" width="212" height="148" rx="12" fill="#173552" stroke="#2A4E74"/>
+  <text x="576" y="420" class="f tiny">04</text>
+  <text x="576" y="444" class="f hw">Staff console</text>
+  <text x="576" y="468" class="f bw">React, served at /portal</text>
+  <text x="576" y="486" class="f bw">/api/admin needs JWT</text>
+  <text x="576" y="510" class="f bw">and a privilege</text>
+
+  <!-- Right: outside -->
+  <rect x="824" y="128" width="264" height="188" rx="14" fill="#FFFCF7" stroke="#C2412D" stroke-width="1.75"/>
+  <text x="842" y="156" class="f tiny">OUTSIDE · MONEY AND LOANS</text>
+  <text x="842" y="182" class="f h">Omnichannel</text>
+  <text x="842" y="206" class="f b">HMAC-SHA256 on each call</text>
+  <text x="842" y="226" class="f b">Clients, loans, balances</text>
+  <text x="842" y="246" class="f b">MoMo initiate</text>
+  <text x="842" y="266" class="f b">Payment Hub posts the loan</text>
+  <text x="842" y="292" class="f em">Default path</text>
+
+  <rect x="824" y="328" width="264" height="156" rx="14" fill="#E7F3F4" stroke="#0E6E78" stroke-width="1.5"/>
+  <text x="842" y="356" class="f tiny" style="fill:#0E6E78">OWNED DATA</text>
+  <text x="842" y="382" class="f h">PostgreSQL</text>
+  <text x="842" y="406" class="f b">PIN hashes, sessions</text>
+  <text x="842" y="426" class="f b">Consent, repayments, audit</text>
+  <text x="842" y="446" class="f b">Users, roles, country config</text>
+  <text x="842" y="466" class="f em">Not the loan ledger</text>
+
+  <rect x="824" y="496" width="264" height="104" rx="14" class="card"/>
+  <text x="842" y="524" class="f tiny">NOTIFICATIONS</text>
+  <text x="842" y="548" class="f h">SMS gateway</text>
+  <text x="842" y="572" class="f b">Invites, failures, receipts</text>
+
+  <path class="arr" marker-end="url(#ah)" d="M796 222 H824"/>
+  <path class="arr" marker-end="url(#ah)" d="M796 406 H824"/>
+  <path class="arr" marker-end="url(#ah)" d="M796 548 H824"/>
+
+  <!-- Footer -->
+  <line x1="32" y1="620" x2="1088" y2="620" stroke="#E4D9C8"/>
+  <text x="32" y="648" class="f foot">MoMo PIN is entered on the network prompt, never in a USSD field.</text>
+  <text x="32" y="668" class="f foot">Raw PIN input is not written to logs. Portal passwords are bcrypt as well.</text>
+  <text x="620" y="648" class="f foot">Callback POST /api/payments/callback checks a shared secret.</text>
+  <text x="620" y="668" class="f foot">USSD routes are open at the app; staging and production sit on the telecom VPN.</text>
+</svg>

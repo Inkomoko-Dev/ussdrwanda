@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 720" role="img" aria-labelledby="title desc">
+  <title id="title">Deployment of the USSD service</title>
+  <desc id="desc">Local runs on port 9094. Staging is built by GitLab CI and pushed to a registry. Production is built on the server and is not pushed to a registry. Both hosted environments listen on 8093.</desc>
+  <defs>
+    <style>
+      .f { font-family: "Avenir Next", Avenir, Helvetica, sans-serif; }
+      .k { font-size: 12px; font-weight: 600; letter-spacing: 1.4px; fill: #C2412D; }
+      .km { font-size: 12px; font-weight: 600; letter-spacing: 1.4px; fill: #6E655C; }
+      .title { font-size: 26px; font-weight: 600; fill: #1A2433; }
+      .sub { font-size: 14px; fill: #5C6570; }
+      .eye { font-size: 12px; font-weight: 600; letter-spacing: 1.2px; fill: #C2412D; }
+      .h { font-size: 20px; font-weight: 600; fill: #1A2433; }
+      .port { font-size: 40px; font-weight: 600; fill: #10243F; }
+      .b { font-size: 14px; fill: #5C6570; }
+      .em { font-size: 14px; font-weight: 600; fill: #1A2433; }
+      .tag { font-size: 13px; font-weight: 600; fill: #F7F3EA; }
+      .foot { font-size: 13px; fill: #3E4854; }
+    </style>
+  </defs>
+  <rect width="1120" height="720" fill="#F4F0E8"/>
+  <rect x="16" y="16" width="1088" height="688" fill="none" stroke="#E4D9C8"/>
+  <rect x="20" y="20" width="1080" height="680" fill="none" stroke="#E4D9C8" stroke-width="0.5"/>
+
+  <text x="36" y="48" class="f k">PLATE 04</text>
+  <text x="118" y="48" class="f km">DEPLOYMENT</text>
+  <text x="36" y="80" class="f title">Same container, three ways it is built</text>
+  <text x="36" y="104" class="f sub">Container name inkomoko-ussd-service. Health is /actuator/health.</text>
+
+  <!-- shared container strip -->
+  <rect x="32" y="124" width="1056" height="52" rx="12" fill="#10243F"/>
+  <text x="52" y="156" class="f tag">Container inkomoko-ussd-service</text>
+  <text x="360" y="156" class="f tag">Portal built into the JAR</text>
+  <text x="600" y="156" class="f tag">PostgreSQL outside the container</text>
+  <text x="900" y="156" class="f tag">.env for secrets</text>
+
+  <!-- Local -->
+  <rect x="32" y="196" width="336" height="400" rx="16" fill="#FFFCF7" stroke="#E3D8C8"/>
+  <text x="54" y="228" class="f eye">DEVELOPER MACHINE</text>
+  <text x="54" y="262" class="f h">Local</text>
+  <text x="54" y="318" class="f port">:9094</text>
+  <line x1="54" y1="338" x2="314" y2="338" stroke="#E4D9C8"/>
+  <text x="54" y="370" class="f em">docker compose up --build</text>
+  <text x="54" y="392" class="f b">or Maven spring-boot:run</text>
+  <text x="54" y="424" class="f b">Postgres on the host</text>
+  <text x="54" y="446" class="f b">Portal, simulator, Swagger</text>
+  <text x="54" y="468" class="f b">Omnichannel secret in .env</text>
+  <rect x="54" y="500" width="292" height="68" rx="10" fill="#F4F0E8"/>
+  <text x="70" y="528" class="f em">Day-to-day</text>
+  <text x="70" y="550" class="f b">Vite on :5173 proxies /api</text>
+
+  <!-- Staging -->
+  <rect x="392" y="196" width="336" height="400" rx="16" fill="#FFFCF7" stroke="#E3D8C8"/>
+  <text x="414" y="228" class="f eye">GITLAB CI · MASTER</text>
+  <text x="414" y="262" class="f h">Staging</text>
+  <text x="414" y="318" class="f port">:8093</text>
+  <line x1="414" y1="338" x2="674" y2="338" stroke="#E4D9C8"/>
+  <text x="414" y="370" class="f em">Build, push, then deploy</text>
+  <text x="414" y="392" class="f b">Image goes to the registry</text>
+  <text x="414" y="424" class="f b">docker-compose.staging.yml</text>
+  <text x="414" y="446" class="f b">OMNICHANNEL_*_STAGING</text>
+  <text x="414" y="468" class="f b">Telecom path for Comviva</text>
+  <rect x="414" y="500" width="292" height="68" rx="10" fill="#E7F3F4"/>
+  <text x="430" y="528" class="f em">Reach</text>
+  <text x="430" y="550" class="f b">Inkomoko VPN, test server</text>
+
+  <!-- Production -->
+  <rect x="752" y="196" width="336" height="400" rx="16" fill="#10243F"/>
+  <text x="774" y="228" class="f eye">ON THE SERVER</text>
+  <text x="774" y="262" class="f h" style="fill:#F7F3EA">Production</text>
+  <text x="774" y="318" class="f port" style="fill:#F7F3EA">:8093</text>
+  <line x1="774" y1="338" x2="1034" y2="338" stroke="#2A4E74"/>
+  <text x="774" y="370" class="f em" style="fill:#F7F3EA">git pull, then compose --build</text>
+  <text x="774" y="392" class="f b" style="fill:#C9D4E2">Tag inkomoko-ussd:prod</text>
+  <text x="774" y="424" class="f b" style="fill:#C9D4E2">Not pushed to a registry</text>
+  <text x="774" y="446" class="f b" style="fill:#C9D4E2">docker-compose.prod.yml</text>
+  <text x="774" y="468" class="f b" style="fill:#C9D4E2">JWT secret, 32 characters or more</text>
+  <rect x="774" y="500" width="292" height="68" rx="10" fill="#173552" stroke="#2A4E74"/>
+  <text x="790" y="528" class="f em" style="fill:#F7F3EA">Difference</text>
+  <text x="790" y="550" class="f b" style="fill:#C9D4E2">CI does not ship this image</text>
+
+  <text x="32" y="668" class="f foot">Staging and production have no application IP allow-list on /api/ussd. They rely on the telecom VPN.</text>
+  <text x="32" y="690" class="f foot">The process refuses to start unless FINERACT_MODE and PAYMENT_MODE are omnichannel or live.</text>
+</svg>

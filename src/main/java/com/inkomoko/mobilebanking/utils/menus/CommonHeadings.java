@@ -202,7 +202,7 @@ public class CommonHeadings {
     }
 
     public String noLoans(String l) {
-        return messages.text(l, "loan.none");
+        return withHelpline(l, "loan.none", countries.helpline());
     }
 
     public String loanStatus(String l, ELoanStatus status) {

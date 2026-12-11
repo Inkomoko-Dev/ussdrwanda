@@ -1,6 +1,6 @@
 # Inkomoko USSD platform
 
-Customer self-service over USSD (`*662*105#` pilot, `*311#` later) plus a staff admin portal.
+Customer self-service over USSD (`*311#`) plus a staff admin portal.
 
 **Stack:** Spring Boot 4 · Java 21 · PostgreSQL · React/Vite portal  
 **Traffic:** Comviva (MTN/Airtel) and FDI/Efashe gateways  
@@ -69,6 +69,75 @@ There is **no demo/mock core-banking data**. The app starts only when `FINERACT_
 
 ---
 
+## How the system is built
+
+This repo is one Spring Boot application with a React admin UI baked into the JAR. USSD traffic and staff traffic share the same process and database; core banking and Mobile Money stay outside in Omnichannel.
+
+### Big picture
+
+![System context. The handset reaches Inkomoko USSD only through Comviva or FDI. Staff use the portal. Omnichannel holds loans and Mobile Money. PostgreSQL holds PIN hashes, sessions, and audit.](docs/architecture/system-context.svg)
+
+**Edge.** The handset never talks to this app directly. Comviva (MTN/Airtel) posts to `POST /api/ussd` (plain text body + `Freeflow: FC|FB`). FDI/Efashe posts to `POST /api/ussd/fdi` (JSON in, JSON out). Both controllers only adapt the wire format; all menu logic lives in one place: `UssdFlowService`.
+
+**Application core.** `UssdFlowService` owns the session state machine (language → terms → PIN → main menu → service menus). Each USSD product (loan, repay, statement, settings, FAQ, …) is a small class under `utils/menus/`. Wording comes from `i18n/ussd_*.properties` (en/rw/fr), overridable per country from the portal. Screens are capped at 182 GSM-7 characters (`UssdMessageBundleTest` enforces that).
+
+**Identity.** Whether a phone may use USSD is decided by Omnichannel (customer profile). PINs are **not** in core banking: `PinService` stores bcrypt hashes in PostgreSQL, with attempt counting and lockout. Portal staff can reset/unlock after identity checks. A CBS client who was never “onboarded” in the portal can still self-serve: language → terms → PIN setup.
+
+**Money and balances.** Loan lists, balances, mini statements and MoMo repayment initiate go through Omnichannel (`OmnichannelClient` HMAC signing). This app records the repayment attempt locally and follows callbacks / reconciliation in the portal (maker–checker). There is no mock CBS: `FINERACT_MODE` / `PAYMENT_MODE` must be `omnichannel` or `live`.
+
+**Staff portal.** The React app under `frontend/` is built into `static/portal` and served at `/portal/`. Login issues a JWT; APIs under `/api/admin/**` and `/api/auth/**` enforce privileges (`EPrivilege`). Staff manage customers, sessions analytics, repayments, USSD copy, countries (including the repayment toggle), users and audit.
+
+**What PostgreSQL holds.** Sessions, PIN records, consent logs, language preferences, repayments, audit events, country/config, portal users/roles — not loan ledgers (those stay in Omnichannel/Fineract).
+
+### Inside the process
+
+![Four floors in one JVM: HTTP adapters, the session engine and staff domain, Omnichannel or live integrations, and PostgreSQL.](docs/architecture/logical-architecture.svg)
+
+Gateway controllers only adapt the wire format. `UssdFlowService` is the shared engine. Staff APIs under `/api/admin/**` require a JWT and a privilege. `FINERACT_MODE` and `PAYMENT_MODE` must be `omnichannel` (default) or `live`, or the process will not start.
+
+### USSD request path
+
+![Session order from gateway to main menu, the cases that end early, and the repayment lane.](docs/architecture/ussd-session-flow.svg)
+
+On each dial the gateway sends a `sessionId` + MSISDN + input. The flow service loads or creates a `UssdSession` row, then routes by level:
+
+1. **Eligibility** — look up the phone in Omnichannel. Unknown → “not linked” and end. Locked/disabled → dedicated end screens. Otherwise continue.
+2. **Language** — show the country’s languages unless one is already saved (and terms were accepted).
+3. **Terms** — accept persists consent + language; decline ends and clears the provisional language so the next dial starts clean.
+4. **PIN** — first time: setup + confirm; later: verify with lockout.
+5. **Main menu** — Loan, Repay (if enabled for the country), Account, Settings, FAQs, Exit.
+6. **Service menus** — one class per feature. `0` steps back one screen; `00` jumps Home (main menu). Live data is fetched from Omnichannel as needed.
+
+Comviva and FDI differ only at the controller: Comviva uses `newRequest` and cumulative shortcode rules; FDI uses FDI’s JSON fields and `continueSession`. After that, the same engine runs.
+
+### Runtime layout (code)
+
+| Layer | Responsibility | Main packages |
+|---|---|---|
+| HTTP adapters | Gateway contracts + portal/auth/admin APIs | `controllers/`, `controllers/admin/`, `controllers/portal/` |
+| Session engine | Levels, routing, navigation (`0` / `00`) | `services/UssdFlowService` |
+| USSD features | Screens and steps per menu | `utils/menus/*` |
+| Wording | Bundles + GSM-7 / length rules | `utils/i18n/`, `resources/i18n/` |
+| PIN & consent | Local security for the channel | `services/PinService`, consent services |
+| Integrations | Omnichannel / optional live Fineract & Efashe / SMS | `services/integration/` |
+| Portal domain | Customers, repayments, texts, users | `services/admin/` |
+| Persistence | Flyway + JPA | `db/migration/`, `models/`, `repositories/` |
+| UI | Staff console | `frontend/` → built into `static/portal` |
+
+### Environments
+
+![Local on port 9094, staging from GitLab CI on 8093, production built on the server and not pushed to a registry.](docs/architecture/deployment.svg)
+
+| Environment | How it runs | Port |
+|---|---|---|
+| **Local** | `docker compose up --build` or `./mvnw spring-boot:run` (portal built with npm) | **9094** |
+| **Staging** | GitLab CI on `master`: build image, push registry, `docker-compose.staging.yml` | **8093** |
+| **Production** | On the server: `git pull` then `docker compose … -f docker-compose.prod.yml up --build -d`. Image tag `inkomoko-ussd:prod` stays on the host — no registry push from CI | **8093** |
+
+Container name is `inkomoko-ussd-service`. Health is `/actuator/health`. Staging/prod sit on the telecom path for Comviva; configure Omnichannel and `JWT_SECRET` (≥ 32 chars in prod) via `.env` / CI variables.
+
+---
+
 ## Repository map
 
 ```
@@ -121,7 +190,7 @@ mobilebanking/
 | `POST /api/ussd` | **Comviva** (MTN & Airtel) | `{ sessionId, input, newRequest, msisdn }` | Plain text + header `Freeflow: FC` (continue) / `FB` (end) |
 | `POST /api/ussd/fdi` | **FDI / Efashe** | FDI JSON (`sessionId`, `gwRef`, `userInput`, `serviceCode`, …) | JSON `{ text, continueSession, … }` |
 
-Both paths share `UssdFlowService`. Set the shortcode with `USSD_SERVICE_CODE` (`662*105` pilot, `311` for `*311#`). Comviva’s first dial sends `input: "311"` (the shortcode itself); later steps send only the latest choice. FDI sends a cumulative dial string (`*662*105*1*1#`).
+Both paths share `UssdFlowService`. Set the shortcode with `USSD_SERVICE_CODE` (`311` for `*311#`). Comviva’s first dial sends `input: "311"` (the shortcode itself); later steps send only the latest choice. FDI sends a cumulative dial string (`*311*1*1#`).
 
 **Typical customer journey**
 
@@ -135,7 +204,7 @@ Use the **simulator** locally, or curl Comviva-style:
 
 ```bash
 curl -s localhost:9094/api/ussd -H 'Content-Type: application/json' \
-  -d '{"sessionId":"dev-1","input":"662*105","newRequest":"1","msisdn":"250785642275"}' \
+  -d '{"sessionId":"dev-1","input":"311","newRequest":"1","msisdn":"250785642275"}' \
   -D -
 # Expect Freeflow: FC|FB and a plain-text screen
 # Use "311" when USSD_SERVICE_CODE=311
@@ -186,7 +255,7 @@ Privileges live in `enums/EPrivilege`. Super Admin gets every privilege automati
 |---|---|---|
 | `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | PostgreSQL | `localhost:5432/inkomoko_db`, `postgres`/`postgres` |
 | `SERVER_PORT` | HTTP port | `9094` locally · `8093` on staging/prod |
-| `USSD_SERVICE_CODE` | Shortcode digits (`662*105` or `311`) | `662*105` |
+| `USSD_SERVICE_CODE` | Shortcode digits (`311` for `*311#`) | `311` |
 | `OMNICHANNEL_*` | Core banking + MoMo | staging URL + key `fdi` |
 | `SMS_MODE` | `mock` (log only) or `live` | `mock` in local compose |
 | `JWT_SECRET` | Portal tokens (≥ 32 chars in prod) | dev default in properties |

@@ -31,7 +31,16 @@ public class OmnichannelException extends FineractException {
         return errorCode;
     }
 
+    /**
+     * Omnichannel often returns HTTP 200 with {@code success:false} and message
+     * {@code Customer not found} instead of a real 404 — treat those as not registered.
+     */
     public boolean isNotFound() {
-        return httpStatus == 404 || (errorCode != null && errorCode.toUpperCase().contains("NOT_FOUND"));
+        if (httpStatus == 404) return true;
+        if (errorCode != null && errorCode.toUpperCase().contains("NOT_FOUND")) return true;
+        String m = getMessage();
+        if (m == null || m.isBlank()) return false;
+        String u = m.toUpperCase();
+        return u.contains("NOT FOUND") || u.contains("CUSTOMER NOT FOUND") || u.contains("NO CUSTOMER");
     }
 }

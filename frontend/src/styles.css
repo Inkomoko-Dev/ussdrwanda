@@ -130,6 +130,57 @@ input[type='checkbox'] { width: auto; accent-color: var(--navy); }
 .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
 .toolbar input, .toolbar select { width: auto; min-width: 180px; }
 
+.data-tools-menu { position: relative; display: inline-flex; }
+.data-tools-menu .btn { display: inline-flex; align-items: center; gap: 6px; }
+.data-tools-backdrop {
+  position: fixed; inset: 0; border: 0; padding: 0; margin: 0;
+  background: transparent; cursor: default; z-index: 40;
+}
+.data-tools-popover {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 50;
+  min-width: 220px; max-height: 320px; overflow: auto;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; box-shadow: var(--shadow); padding: 10px;
+}
+.data-tools-popover-sm { min-width: 160px; padding: 6px; }
+.data-tools-popover-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 8px; gap: 8px;
+}
+.data-tools-cols { list-style: none; margin: 0; padding: 0; }
+.data-tools-cols li { margin: 0; padding: 2px 0; }
+.data-tools-action {
+  display: block; width: 100%; text-align: left; border: 0; background: transparent;
+  padding: 8px 10px; border-radius: 8px; cursor: pointer; color: var(--charcoal); font: inherit;
+}
+.data-tools-action:hover { background: var(--navy-50); color: var(--navy); }
+.sessions-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+@media print {
+  .no-print,
+  .portal-sidebar,
+  .portal-sidebar-overlay,
+  .portal-topbar,
+  .portal-nav,
+  nav,
+  .btn,
+  .toolbar,
+  .sessions-tools,
+  .db-toolbar,
+  .pager,
+  .sessions-tabs,
+  .sessions-filters,
+  .sessions-stats-grid,
+  .Alert { display: none !important; }
+  body, .layout, .layout-main, .content, .dashboard-page, .sessions-page {
+    background: #fff !important; box-shadow: none !important; margin: 0 !important; padding: 0 !important;
+  }
+  .printable-area, .print-focus, .table-wrap, .sessions-table-wrap {
+    display: block !important; overflow: visible !important; border: none !important;
+  }
+  table { width: 100%; font-size: 11px; }
+}
+
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; padding: 10px 12px; border-bottom: 1px solid var(--border); background: #fafbfd; }
 td { padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }

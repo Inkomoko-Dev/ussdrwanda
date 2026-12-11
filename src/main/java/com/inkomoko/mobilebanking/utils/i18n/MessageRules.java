@@ -35,7 +35,7 @@ public final class MessageRules {
             Map.entry("max", "RWF 5,000,000"),
             Map.entry("due", "25/09/2026"),
             Map.entry("helpline", "+250 788 000 000"),
-            Map.entry("code", "*662*105#"),
+            Map.entry("code", "*311#"),
             Map.entry("digits", "6"),
             Map.entry("remaining", "3"),
             Map.entry("name", "Jean-Baptist"),            // first name, 12 chars

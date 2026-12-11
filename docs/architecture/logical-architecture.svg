@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 720" role="img" aria-labelledby="title desc">
+  <title id="title">Inside the USSD process</title>
+  <desc id="desc">One Spring Boot process: HTTP adapters, the shared session engine and staff domain, Omnichannel or live integrations, and PostgreSQL.</desc>
+  <defs>
+    <style>
+      .f { font-family: "Avenir Next", Avenir, Helvetica, sans-serif; }
+      .k { font-size: 12px; font-weight: 600; letter-spacing: 1.4px; fill: #C2412D; }
+      .km { font-size: 12px; font-weight: 600; letter-spacing: 1.4px; fill: #6E655C; }
+      .title { font-size: 26px; font-weight: 600; fill: #1A2433; }
+      .sub { font-size: 14px; fill: #5C6570; }
+      .floor { font-size: 13px; font-weight: 600; letter-spacing: 1px; fill: #F7F3EA; }
+      .h { font-size: 16px; font-weight: 600; fill: #1A2433; }
+      .hw { font-size: 16px; font-weight: 600; fill: #F7F3EA; }
+      .b { font-size: 13px; fill: #5C6570; }
+      .bw { font-size: 13px; fill: #C9D4E2; }
+      .chip { font-size: 13px; font-weight: 600; fill: #1A2433; }
+    </style>
+  </defs>
+  <rect width="1120" height="720" fill="#F4F0E8"/>
+  <rect x="16" y="16" width="1088" height="688" fill="none" stroke="#E4D9C8"/>
+  <rect x="20" y="20" width="1080" height="680" fill="none" stroke="#E4D9C8" stroke-width="0.5"/>
+
+  <text x="36" y="48" class="f k">PLATE 02</text>
+  <text x="118" y="48" class="f km">INSIDE THE PROCESS</text>
+  <text x="36" y="80" class="f title">Four floors, one JVM</text>
+  <text x="36" y="104" class="f sub">USSD traffic and the staff portal share the process and the database. Core banking stays outside.</text>
+
+  <!-- Floor 1 -->
+  <rect x="32" y="128" width="1056" height="112" rx="16" fill="#FFFCF7" stroke="#E3D8C8"/>
+  <rect x="32" y="128" width="92" height="112" rx="16" fill="#10243F"/>
+  <rect x="92" y="128" width="32" height="112" fill="#10243F"/>
+  <text x="78" y="178" text-anchor="middle" class="f floor">01</text>
+  <text x="78" y="198" text-anchor="middle" class="f floor">EDGE</text>
+  <text x="148" y="160" class="f h">HTTP adapters</text>
+  <text x="148" y="180" class="f b">Public on the app. Admin APIs are the exception: they require a JWT and a privilege.</text>
+
+  <rect x="148" y="194" width="140" height="30" rx="8" fill="#F4F0E8"/>
+  <text x="218" y="214" text-anchor="middle" class="f chip">POST /api/ussd</text>
+  <rect x="298" y="194" width="156" height="30" rx="8" fill="#F4F0E8"/>
+  <text x="376" y="214" text-anchor="middle" class="f chip">POST /api/ussd/fdi</text>
+  <rect x="464" y="194" width="196" height="30" rx="8" fill="#F8E8E4" stroke="#E7C6BE"/>
+  <text x="562" y="214" text-anchor="middle" class="f chip">POST /api/payments/callback</text>
+  <rect x="670" y="194" width="120" height="30" rx="8" fill="#F4F0E8"/>
+  <text x="730" y="214" text-anchor="middle" class="f chip">POST /api/auth</text>
+  <rect x="800" y="194" width="130" height="30" rx="8" fill="#10243F"/>
+  <text x="865" y="214" text-anchor="middle" class="f chip" style="fill:#F7F3EA">/api/admin</text>
+  <rect x="940" y="194" width="124" height="30" rx="8" fill="#F4F0E8"/>
+  <text x="1002" y="214" text-anchor="middle" class="f chip">/portal static</text>
+
+  <!-- Floor 2 -->
+  <rect x="32" y="254" width="1056" height="210" rx="16" fill="#10243F"/>
+  <rect x="32" y="254" width="92" height="210" rx="16" fill="#0B1A30"/>
+  <rect x="92" y="254" width="32" height="210" fill="#0B1A30"/>
+  <text x="78" y="348" text-anchor="middle" class="f floor">02</text>
+  <text x="78" y="368" text-anchor="middle" class="f floor">CORE</text>
+
+  <text x="148" y="286" class="f hw">USSD session</text>
+  <text x="148" y="306" class="f bw">Shared by both gateways</text>
+  <rect x="148" y="322" width="430" height="122" rx="12" fill="#173552" stroke="#2A4E74"/>
+  <text x="166" y="350" class="f hw">UssdFlowService</text>
+  <text x="166" y="372" class="f bw">Eligibility, language, terms, PIN, main menu</text>
+  <text x="166" y="396" class="f bw">Menus: loan, repay, account, settings, FAQ</text>
+  <text x="166" y="420" class="f bw">0 steps back · 00 returns home · wording en / rw / fr</text>
+
+  <text x="620" y="286" class="f hw">Staff domain</text>
+  <text x="620" y="306" class="f bw">Same database, separate APIs</text>
+  <rect x="620" y="322" width="440" height="122" rx="12" fill="#173552" stroke="#2A4E74"/>
+  <text x="638" y="350" class="f hw">Customers · repayments · texts</text>
+  <text x="638" y="372" class="f bw">Users, roles, countries, password policy</text>
+  <text x="638" y="396" class="f bw">Maker must differ from checker</text>
+  <text x="638" y="420" class="f bw">Every privileged action is audited</text>
+
+  <!-- Floor 3 -->
+  <rect x="32" y="478" width="1056" height="112" rx="16" fill="#FFFCF7" stroke="#E3D8C8"/>
+  <rect x="32" y="478" width="92" height="112" rx="16" fill="#C2412D"/>
+  <rect x="92" y="478" width="32" height="112" fill="#C2412D"/>
+  <text x="78" y="528" text-anchor="middle" class="f floor">03</text>
+  <text x="78" y="548" text-anchor="middle" class="f floor">LINK</text>
+
+  <rect x="148" y="496" width="430" height="78" rx="12" fill="#F8E8E4" stroke="#E7C6BE"/>
+  <text x="166" y="524" class="f h">Omnichannel, the default</text>
+  <text x="166" y="548" class="f b">HMAC-signed loans, balances, and MoMo</text>
+
+  <rect x="592" y="496" width="228" height="78" rx="12" fill="#F4F0E8"/>
+  <text x="608" y="524" class="f h">Live mode</text>
+  <text x="608" y="548" class="f b">Direct Fineract and Efashe</text>
+
+  <rect x="834" y="496" width="230" height="78" rx="12" fill="#F4F0E8"/>
+  <text x="850" y="524" class="f h">SMS</text>
+  <text x="850" y="548" class="f b">mock logs, or the live gateway</text>
+
+  <!-- Floor 4 -->
+  <rect x="32" y="604" width="1056" height="92" rx="16" fill="#E7F3F4" stroke="#0E6E78"/>
+  <rect x="32" y="604" width="92" height="92" rx="16" fill="#0E6E78"/>
+  <rect x="92" y="604" width="32" height="92" fill="#0E6E78"/>
+  <text x="78" y="646" text-anchor="middle" class="f floor">04</text>
+  <text x="78" y="666" text-anchor="middle" class="f floor">DATA</text>
+  <text x="148" y="638" class="f h">PostgreSQL</text>
+  <text x="148" y="660" class="f b">Flyway on startup. Schema is checked, not altered.</text>
+  <text x="520" y="638" class="f chip">sessions</text>
+  <text x="610" y="638" class="f chip">PIN hashes</text>
+  <text x="720" y="638" class="f chip">consent</text>
+  <text x="810" y="638" class="f chip">repayments</text>
+  <text x="930" y="638" class="f chip">audit</text>
+  <text x="520" y="666" class="f chip">users and roles</text>
+  <text x="680" y="666" class="f chip">countries</text>
+  <text x="790" y="666" class="f chip">FAQ and USSD texts</text>
+</svg>

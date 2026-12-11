@@ -1,6 +1,17 @@
-import { useState, type ReactNode } from 'react';
-import { api, getToken, qs } from '../api';
+import { useMemo, useState, type ReactNode } from 'react';
+import { api, qs } from '../api';
 import { useAuth } from '../auth';
+import {
+  ColumnDef,
+  ColumnPicker,
+  ExportMenu,
+  PrintButton,
+  downloadExport,
+  exportQuery,
+  useColumnPrefs,
+  visibleColumns,
+  type ExportFormat,
+} from '../components/DataTools';
 import { Alert, Card, Field, Modal, PageHead, Pager, StatusBadge, fmtDate, fmtMoney, useLoad } from '../components/ui';
 import type { Page, ReconAction, Repayment } from '../types';
 
@@ -13,32 +24,68 @@ export default function Repayments() {
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [exportError, setExportError] = useState('');
+  const [exporting, setExporting] = useState(false);
   const { data, error, reload } = useLoad(() => api.get<Page<Repayment>>(`/api/admin/repayments${qs({ q, status, page, size: 25 })}`), [q, status, page]);
+
+  const columnDefs: ColumnDef<Repayment>[] = useMemo(() => [
+    { id: 'reference', label: 'Reference', className: 'mono', render: (r) => r.reference },
+    { id: 'msisdn', label: 'Phone', className: 'mono', render: (r) => r.msisdn },
+    { id: 'loanAccountNo', label: 'Loan', className: 'mono', render: (r) => r.loanAccountNo ?? '—' },
+    { id: 'amount', label: 'Amount', className: 'num', render: (r) => fmtMoney(r.amount, r.currency) },
+    { id: 'currency', label: 'Currency', defaultVisible: false, render: (r) => r.currency },
+    { id: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    { id: 'telecom', label: 'Network', defaultVisible: false, render: (r) => r.telecom ?? '—' },
+    { id: 'gatewayRef', label: 'Gateway ref', defaultVisible: false, className: 'mono', render: (r) => r.gatewayRef ?? '—' },
+    { id: 'telecomRef', label: 'Telecom ref', defaultVisible: false, className: 'mono', render: (r) => r.telecomRef ?? '—' },
+    { id: 'fineractTxnId', label: 'Core-banking txn', defaultVisible: false, className: 'mono', render: (r) => r.fineractTxnId ?? '—' },
+    { id: 'createdAt', label: 'Created', render: (r) => fmtDate(r.createdAt) },
+    { id: 'paidAt', label: 'Paid', defaultVisible: false, render: (r) => fmtDate(r.paidAt) },
+    { id: 'postedAt', label: 'Posted', defaultVisible: false, render: (r) => fmtDate(r.postedAt) },
+    { id: 'failureReason', label: 'Note', render: (r) => <span style={{ maxWidth: 260, display: 'inline-block' }}>{r.failureReason ?? ''}</span> },
+  ], []);
+
+  const prefs = useColumnPrefs('portal.columns.repayments', columnDefs);
+  const shown = visibleColumns(columnDefs, prefs.visible);
+
+  async function doExport(format: ExportFormat) {
+    setExportError('');
+    setExporting(true);
+    try {
+      await downloadExport(
+        `/api/admin/repayments/export${exportQuery({ q, status }, format, prefs.exportParam())}`,
+        `repayments.${format}`,
+      );
+    } catch (e) {
+      setExportError((e as Error).message);
+    } finally {
+      setExporting(false);
+    }
+  }
 
   return (
     <>
       <PageHead title="Repayments" subtitle="Mobile Money repayments from USSD, end to end" />
       <Alert>{error || exportError}</Alert>
       <Card>
-        <div className="toolbar">
+        <div className="toolbar no-print">
           <input placeholder="Reference, phone, loan or telecom ref" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
           <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }}>
             <option value="">All statuses</option>
             {STATUSES.map((s) => <option key={s} value={s}>{s.replace(/_/g, ' ').toLowerCase()}</option>)}
           </select>
           <button className="btn secondary small" onClick={reload}>Refresh</button>
-          <button className="btn secondary small" onClick={() => download(q, status).catch((e) => setExportError((e as Error).message))}>Export Excel</button>
+          <ColumnPicker columns={columnDefs} visible={prefs.visible} onToggle={prefs.toggle} onReset={prefs.reset} />
+          <ExportMenu onExport={doExport} busy={exporting} />
+          <PrintButton />
         </div>
-        <div className="table-wrap">
+        <div className="table-wrap printable-area">
           <table>
-            <thead><tr><th>Reference</th><th>Phone</th><th>Loan</th><th className="num">Amount</th><th>Status</th><th>Created</th><th>Note</th></tr></thead>
+            <thead><tr>{shown.map((c) => <th key={c.id} className={c.className}>{c.label}</th>)}</tr></thead>
             <tbody>
-              {data?.content.length === 0 && <tr><td colSpan={7} className="empty">No repayments.</td></tr>}
+              {data?.content.length === 0 && <tr><td colSpan={shown.length} className="empty">No repayments.</td></tr>}
               {data?.content.map((r) => (
                 <tr key={r.reference} style={{ cursor: 'pointer' }} onClick={() => setSelected(r.reference)}>
-                  <td className="mono">{r.reference}</td><td className="mono">{r.msisdn}</td><td className="mono">{r.loanAccountNo}</td>
-                  <td className="num">{fmtMoney(r.amount, r.currency)}</td><td><StatusBadge status={r.status} /></td>
-                  <td>{fmtDate(r.createdAt)}</td><td style={{ maxWidth: 260 }}>{r.failureReason ?? ''}</td>
+                  {shown.map((col) => <td key={col.id} className={col.className}>{col.render(r)}</td>)}
                 </tr>
               ))}
             </tbody>
@@ -49,20 +96,6 @@ export default function Repayments() {
       {selected && <RepaymentDetail reference={selected} onClose={() => setSelected(null)} onChanged={reload} />}
     </>
   );
-}
-
-async function download(q: string, status: string) {
-  const res = await fetch(`/api/admin/repayments/export${qs({ q, status })}`, {
-    headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {},
-  });
-  if (!res.ok) throw new Error(`Export failed (${res.status})`);
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'repayments.xlsx';
-  link.click();
-  URL.revokeObjectURL(url);
 }
 
 function RepaymentDetail({ reference, onClose, onChanged }: { reference: string; onClose: () => void; onChanged: () => void }) {

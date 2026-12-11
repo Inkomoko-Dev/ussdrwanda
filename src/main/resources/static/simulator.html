@@ -91,7 +91,7 @@
         <option value="AIRTEL">Airtel</option>
       </select>
       <label for="code">Service code</label>
-      <input id="code" value="662*105" autocomplete="off">
+      <input id="code" value="311" autocomplete="off">
       <button class="dial" id="dial" type="button">Dial</button>
       <ul class="notes">
         <li>Mock numbers: 250788000001 (one active loan), 250788000002 (several loans), 250722000003 (Airtel).</li>
@@ -103,7 +103,7 @@
   <div class="phone">
     <div class="ear"></div>
     <div class="top">
-      <span id="codeLabel">*662*105#</span>
+      <span id="codeLabel">*311#</span>
       <span id="state" class="pill wait">Idle</span>
     </div>
     <div id="screen" class="screen">Press Dial to start a session.</div>
@@ -209,7 +209,7 @@
   $("dial").onclick = () => {
     const code = serviceCode();
     if (!code || !/^[0-9]+(\*[0-9]+)*$/.test(code)) {
-      $("screen").textContent = "Service code must look like 662*105.";
+      $("screen").textContent = "Service code must look like 311.";
       return;
     }
     const msisdn = $("msisdn").value.trim();

@@ -20,18 +20,29 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import jakarta.servlet.http.HttpServletRequest;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.cfg.CoercionAction;
+import tools.jackson.databind.cfg.CoercionInputShape;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.type.LogicalType;
+
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
  * USSD entry points for Inkomoko.
  *
  * <ul>
- *   <li>{@code POST /api/ussd} — Comviva gateway used by MTN and Airtel (plain text + {@code Freeflow})</li>
+ *   <li>{@code GET} or {@code POST /api/ussd} — Comviva gateway used by MTN and Airtel (plain text + {@code Freeflow}).
+ *       {@code sessionId}, {@code input}, {@code newRequest} and {@code msisdn} may arrive as a JSON body
+ *       or as query parameters. A JSON field wins when the same call sends both.</li>
  *   <li>{@code POST /api/ussd/fdi} — FDI/Efashe gateway (JSON in / JSON out)</li>
  * </ul>
  *
- * Service code is configurable ({@code 662*105} pilot, {@code 311} once the Inkomoko shortcode is live).
+ * Service code is configurable (live shortcode {@code 311} for {@code *311#}).
  * Comviva's first-dial {@code input} is the shortcode itself (e.g. {@code 311}).
  */
 @RestController
@@ -57,14 +68,37 @@ public class UssdController {
     private final CountryService countries;
     private final InkomokoProperties props;
 
+    /** Accepts {@code newRequest} as the string {@code "1"} or the number {@code 1}. */
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .withCoercionConfig(LogicalType.Textual, cfg ->
+                    cfg.setCoercion(CoercionInputShape.Integer, CoercionAction.TryConvert))
+            .build();
+
     // ══════════════════════════════════════════════════════════════════════
-    //  Comviva (MTN / Airtel) — POST /api/ussd
+    //  Comviva (MTN / Airtel) — GET or POST /api/ussd
+    //  Query parameters or a JSON body. JSON fills any field it actually sends.
     // ══════════════════════════════════════════════════════════════════════
 
-    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.TEXT_PLAIN_VALUE)
+    @RequestMapping(method = {RequestMethod.GET, RequestMethod.POST}, produces = MediaType.TEXT_PLAIN_VALUE)
     @Operation(summary = "Comviva USSD (MTN/Airtel)",
-            description = "Plain-text body with Freeflow FC/FB. Body: sessionId, input, newRequest (1|0), msisdn.")
-    public ResponseEntity<String> comviva(@RequestBody ComvivaUssdRequest req) {
+            description = "GET or POST. sessionId, input, newRequest (1|0) and msisdn as a JSON body "
+                    + "or as query parameters. A JSON field wins when the same call sends both. "
+                    + "Plain text with Freeflow FC/FB.")
+    public ResponseEntity<String> comviva(HttpServletRequest http) {
+        ComvivaUssdRequest req = fromQuery(http);
+        if (isJson(http)) {
+            try {
+                req = merge(req, readJson(http));
+            } catch (JacksonException | IOException e) {
+                log.warn("USSD Comviva bad request: body is not valid JSON");
+                return ResponseEntity.badRequest().contentType(MediaType.TEXT_PLAIN)
+                        .body("Invalid request: body is not valid JSON");
+            }
+        }
+        return comviva(req);
+    }
+
+    private ResponseEntity<String> comviva(ComvivaUssdRequest req) {
         long started = System.nanoTime();
         Integer newRequest = req.newRequestFlag();
         String error = validateComviva(req, newRequest);
@@ -136,6 +170,47 @@ public class UssdController {
     // ══════════════════════════════════════════════════════════════════════
     //  Validation / response helpers
     // ══════════════════════════════════════════════════════════════════════
+
+    private static boolean isJson(HttpServletRequest http) {
+        String contentType = http.getContentType();
+        return contentType != null
+                && contentType.toLowerCase(Locale.ROOT).startsWith(MediaType.APPLICATION_JSON_VALUE);
+    }
+
+    private static ComvivaUssdRequest readJson(HttpServletRequest http) throws IOException {
+        if (http.getContentLength() == 0) return null;
+        byte[] body = http.getInputStream().readAllBytes();
+        if (body.length == 0) return null;
+        return JSON.readValue(body, ComvivaUssdRequest.class);
+    }
+
+    /** Query string, or a form body. Blank values are left unset so a JSON field can fill them. */
+    private static ComvivaUssdRequest fromQuery(HttpServletRequest http) {
+        ComvivaUssdRequest req = new ComvivaUssdRequest();
+        req.setSessionId(firstParam(http, "sessionId", "sessionid"));
+        req.setInput(firstParam(http, "input"));
+        req.setNewRequest(firstParam(http, "newRequest", "newrequest"));
+        req.setMsisdn(firstParam(http, "msisdn"));
+        return req;
+    }
+
+    /** JSON values replace query values only when the body actually sent them. */
+    private static ComvivaUssdRequest merge(ComvivaUssdRequest query, ComvivaUssdRequest body) {
+        if (body == null) return query;
+        if (body.getSessionId() != null && !body.getSessionId().isBlank()) query.setSessionId(body.getSessionId().trim());
+        if (body.getInput() != null) query.setInput(body.getInput());
+        if (body.getNewRequest() != null && !body.getNewRequest().isBlank()) query.setNewRequest(body.getNewRequest().trim());
+        if (body.getMsisdn() != null && !body.getMsisdn().isBlank()) query.setMsisdn(body.getMsisdn().trim());
+        return query;
+    }
+
+    private static String firstParam(HttpServletRequest http, String... names) {
+        for (String name : names) {
+            String value = http.getParameter(name);
+            if (value != null && !value.isBlank()) return value.trim();
+        }
+        return null;
+    }
 
     private String validateComviva(ComvivaUssdRequest req, Integer newRequest) {
         if (newRequest == null) return "newRequest must be 1 (new session) or 0 (ongoing session)";

@@ -1,8 +1,7 @@
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Activity,
-  ArrowDownToLine,
   CalendarDays,
   CheckCircle2,
   Clock3,
@@ -14,7 +13,16 @@ import {
   BarChart3,
 } from 'lucide-react';
 
-import { api, getToken, qs } from '../api';
+import { api, qs } from '../api';
+import {
+  ColumnPicker,
+  ExportMenu,
+  PrintButton,
+  downloadExport,
+  exportQuery,
+  useColumnPrefs,
+  type ExportFormat,
+} from '../components/DataTools';
 import {
   Alert,
   Card,
@@ -59,37 +67,6 @@ function fmtDuration(seconds: number) {
   return minutes < 60
     ? `${minutes}m ${seconds % 60}s`
     : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-
-async function download(path: string, fallbackName: string) {
-  const token = getToken();
-
-  const response = await fetch(path, {
-    headers: token
-      ? { Authorization: `Bearer ${token}` }
-      : {},
-  });
-
-  if (!response.ok) {
-    throw new Error(`Export failed (${response.status})`);
-  }
-
-  const name =
-    /filename="([^"]+)"/.exec(
-      response.headers.get('Content-Disposition') ?? ''
-    )?.[1] ?? fallbackName;
-
-  const url = URL.createObjectURL(await response.blob());
-  const anchor = document.createElement('a');
-
-  anchor.href = url;
-  anchor.download = name;
-
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-
-  URL.revokeObjectURL(url);
 }
 
 function SummaryTile({
@@ -268,29 +245,52 @@ export default function Sessions() {
       ]
     : [];
 
-  const exportCsv = async () => {
+  const logColumns = useMemo(() => [
+    { id: 'startedAt', label: 'Started' },
+    { id: 'msisdn', label: 'Phone number' },
+    { id: 'clientName', label: 'Customer' },
+    { id: 'networkCode', label: 'Network' },
+    { id: 'language', label: 'Language' },
+    { id: 'status', label: 'Outcome' },
+    { id: 'lastScreen', label: 'Last screen' },
+    { id: 'screens', label: 'Screens' },
+    { id: 'durationSeconds', label: 'Duration' },
+    { id: 'endedAt', label: 'Ended' },
+    { id: 'authenticated', label: 'Signed in', defaultVisible: false },
+    { id: 'sessionId', label: 'Session ID', defaultVisible: false },
+  ], []);
+
+  const visitColumns = useMemo(() => [
+    { id: 'msisdn', label: 'Phone number' },
+    { id: 'clientName', label: 'Customer' },
+    { id: 'sessions', label: 'Sessions' },
+    { id: 'completed', label: 'Completed' },
+    { id: 'leftOrTimedOut', label: 'Left / timed out' },
+    { id: 'notRegistered', label: 'Not registered' },
+    { id: 'other', label: 'Other' },
+    { id: 'screens', label: 'Screens' },
+    { id: 'firstVisit', label: 'First visit' },
+    { id: 'lastVisit', label: 'Last visit' },
+  ], []);
+
+  const logPrefs = useColumnPrefs('portal.columns.sessions.log', logColumns);
+  const visitPrefs = useColumnPrefs('portal.columns.sessions.visits', visitColumns);
+  const activePrefs = tab === 'log' ? logPrefs : visitPrefs;
+  const activeColumns = tab === 'log' ? logColumns : visitColumns;
+
+  const doExport = async (format: ExportFormat) => {
     setExportError('');
     setExporting(true);
-
     try {
       if (tab === 'log') {
-        await download(
-          `/api/admin/ussd-sessions/export${qs({
-            from,
-            to,
-            msisdn,
-            status,
-          })}`,
-          'ussd-sessions.csv'
+        await downloadExport(
+          `/api/admin/ussd-sessions/export${exportQuery({ from, to, msisdn, status }, format, logPrefs.exportParam())}`,
+          `ussd-sessions.${format}`,
         );
       } else {
-        await download(
-          `/api/admin/ussd-sessions/by-msisdn/export${qs({
-            from,
-            to,
-            msisdn,
-          })}`,
-          'ussd-visits-by-phone.csv'
+        await downloadExport(
+          `/api/admin/ussd-sessions/by-msisdn/export${exportQuery({ from, to, msisdn }, format, visitPrefs.exportParam())}`,
+          `ussd-visits-by-phone.${format}`,
         );
       }
     } catch (error) {
@@ -394,19 +394,16 @@ export default function Sessions() {
               </div>
 
               {tab !== 'daily' && (
-                <button
-                  type="button"
-                  className="sessions-export-button"
-                  onClick={exportCsv}
-                  disabled={exporting}
-                >
-                  {exporting ? (
-                    <RefreshCw size={16} className="sessions-spin" />
-                  ) : (
-                    <ArrowDownToLine size={16} />
-                  )}
-                  {exporting ? 'Exporting...' : 'Export CSV'}
-                </button>
+                <div className="sessions-tools no-print">
+                  <ColumnPicker
+                    columns={activeColumns}
+                    visible={activePrefs.visible}
+                    onToggle={activePrefs.toggle}
+                    onReset={activePrefs.reset}
+                  />
+                  <ExportMenu onExport={doExport} busy={exporting} />
+                  <PrintButton targetSelector=".sessions-table-wrap.printable-area" />
+                </div>
               )}
             </div>
 
@@ -489,20 +486,20 @@ export default function Sessions() {
                   </div>
                 ) : (
                   <div className="sessions-table-container">
-                    <div className="sessions-table-wrap">
+                    <div className="sessions-table-wrap printable-area">
                       <table className="sessions-table">
                         <thead>
                           <tr>
-                            <th>Phone number</th>
-                            <th>Customer</th>
-                            <th className="num">Sessions</th>
-                            <th className="num">Completed</th>
-                            <th className="num">Left / timed out</th>
-                            <th className="num">Not registered</th>
-                            <th className="num">Other</th>
-                            <th className="num">Screens</th>
-                            <th>First visit</th>
-                            <th>Last visit</th>
+                            {visitPrefs.isVisible('msisdn') && <th>Phone number</th>}
+                            {visitPrefs.isVisible('clientName') && <th>Customer</th>}
+                            {visitPrefs.isVisible('sessions') && <th className="num">Sessions</th>}
+                            {visitPrefs.isVisible('completed') && <th className="num">Completed</th>}
+                            {visitPrefs.isVisible('leftOrTimedOut') && <th className="num">Left / timed out</th>}
+                            {visitPrefs.isVisible('notRegistered') && <th className="num">Not registered</th>}
+                            {visitPrefs.isVisible('other') && <th className="num">Other</th>}
+                            {visitPrefs.isVisible('screens') && <th className="num">Screens</th>}
+                            {visitPrefs.isVisible('firstVisit') && <th>First visit</th>}
+                            {visitPrefs.isVisible('lastVisit') && <th>Last visit</th>}
                           </tr>
                         </thead>
 
@@ -520,6 +517,7 @@ export default function Sessions() {
 
                           {phones.data?.content.map((visit) => (
                             <tr key={visit.msisdn}>
+                              {visitPrefs.isVisible('msisdn') && (
                               <td className="sessions-phone">
                                 <button
                                   type="button"
@@ -531,37 +529,42 @@ export default function Sessions() {
                                   {visit.msisdn}
                                 </button>
                               </td>
-
-                              <td>{visit.clientName ?? '—'}</td>
-
+                              )}
+                              {visitPrefs.isVisible('clientName') && <td>{visit.clientName ?? '—'}</td>}
+                              {visitPrefs.isVisible('sessions') && (
                               <td className="num">
                                 <strong>
                                   {visit.sessions.toLocaleString()}
                                 </strong>
                               </td>
-
+                              )}
+                              {visitPrefs.isVisible('completed') && (
                               <td className="num">
                                 {visit.completed.toLocaleString()}
                               </td>
-
+                              )}
+                              {visitPrefs.isVisible('leftOrTimedOut') && (
                               <td className="num">
                                 {visit.leftOrTimedOut.toLocaleString()}
                               </td>
-
+                              )}
+                              {visitPrefs.isVisible('notRegistered') && (
                               <td className="num">
                                 {visit.notRegistered.toLocaleString()}
                               </td>
-
+                              )}
+                              {visitPrefs.isVisible('other') && (
                               <td className="num">
                                 {visit.other.toLocaleString()}
                               </td>
-
+                              )}
+                              {visitPrefs.isVisible('screens') && (
                               <td className="num">
                                 {visit.screens.toLocaleString()}
                               </td>
-
-                              <td>{fmtDate(visit.firstVisit)}</td>
-                              <td>{fmtDate(visit.lastVisit)}</td>
+                              )}
+                              {visitPrefs.isVisible('firstVisit') && <td>{fmtDate(visit.firstVisit)}</td>}
+                              {visitPrefs.isVisible('lastVisit') && <td>{fmtDate(visit.lastVisit)}</td>}
                             </tr>
                           ))}
                         </tbody>
@@ -591,20 +594,22 @@ export default function Sessions() {
                   </div>
                 ) : (
                   <div className="sessions-table-container">
-                    <div className="sessions-table-wrap">
+                    <div className="sessions-table-wrap printable-area">
                       <table className="sessions-table">
                         <thead>
                           <tr>
-                            <th>Started</th>
-                            <th>Phone number</th>
-                            <th>Customer</th>
-                            <th>Network</th>
-                            <th>Language</th>
-                            <th>Outcome</th>
-                            <th>Last screen</th>
-                            <th className="num">Screens</th>
-                            <th className="num">Duration</th>
-                            <th>Ended</th>
+                            {logPrefs.isVisible('startedAt') && <th>Started</th>}
+                            {logPrefs.isVisible('msisdn') && <th>Phone number</th>}
+                            {logPrefs.isVisible('clientName') && <th>Customer</th>}
+                            {logPrefs.isVisible('networkCode') && <th>Network</th>}
+                            {logPrefs.isVisible('language') && <th>Language</th>}
+                            {logPrefs.isVisible('status') && <th>Outcome</th>}
+                            {logPrefs.isVisible('lastScreen') && <th>Last screen</th>}
+                            {logPrefs.isVisible('screens') && <th className="num">Screens</th>}
+                            {logPrefs.isVisible('durationSeconds') && <th className="num">Duration</th>}
+                            {logPrefs.isVisible('endedAt') && <th>Ended</th>}
+                            {logPrefs.isVisible('authenticated') && <th>Signed in</th>}
+                            {logPrefs.isVisible('sessionId') && <th>Session ID</th>}
                           </tr>
                         </thead>
 
@@ -622,40 +627,39 @@ export default function Sessions() {
 
                           {log.data?.content.map((record) => (
                             <tr key={record.id}>
-                              <td>{fmtDate(record.startedAt)}</td>
-
-                              <td className="sessions-mono">
-                                {record.msisdn}
-                              </td>
-
-                              <td>{record.clientName ?? '—'}</td>
-                              <td>{record.networkCode ?? '—'}</td>
-                              <td>
-                                {record.language?.toUpperCase() ?? '—'}
-                              </td>
-
-                              <td>
-                                <StatusBadge status={record.status} />
-                              </td>
-
-                              <td>
-                                {record.lastScreen}
-                                {!record.authenticated && (
-                                  <span className="sessions-sub">
-                                    {' '}· not signed in
-                                  </span>
-                                )}
-                              </td>
-
-                              <td className="num">
-                                {record.screens}
-                              </td>
-
-                              <td className="num">
-                                {fmtDuration(record.durationSeconds)}
-                              </td>
-
-                              <td>{fmtDate(record.endedAt)}</td>
+                              {logPrefs.isVisible('startedAt') && <td>{fmtDate(record.startedAt)}</td>}
+                              {logPrefs.isVisible('msisdn') && (
+                                <td className="sessions-mono">{record.msisdn}</td>
+                              )}
+                              {logPrefs.isVisible('clientName') && <td>{record.clientName ?? '—'}</td>}
+                              {logPrefs.isVisible('networkCode') && <td>{record.networkCode ?? '—'}</td>}
+                              {logPrefs.isVisible('language') && (
+                                <td>{record.language?.toUpperCase() ?? '—'}</td>
+                              )}
+                              {logPrefs.isVisible('status') && (
+                                <td><StatusBadge status={record.status} /></td>
+                              )}
+                              {logPrefs.isVisible('lastScreen') && (
+                                <td>
+                                  {record.lastScreen}
+                                  {!record.authenticated && (
+                                    <span className="sessions-sub">{' '}· not signed in</span>
+                                  )}
+                                </td>
+                              )}
+                              {logPrefs.isVisible('screens') && (
+                                <td className="num">{record.screens}</td>
+                              )}
+                              {logPrefs.isVisible('durationSeconds') && (
+                                <td className="num">{fmtDuration(record.durationSeconds)}</td>
+                              )}
+                              {logPrefs.isVisible('endedAt') && <td>{fmtDate(record.endedAt)}</td>}
+                              {logPrefs.isVisible('authenticated') && (
+                                <td>{record.authenticated ? 'yes' : 'no'}</td>
+                              )}
+                              {logPrefs.isVisible('sessionId') && (
+                                <td className="sessions-mono">{record.sessionId}</td>
+                              )}
                             </tr>
                           ))}
                         </tbody>

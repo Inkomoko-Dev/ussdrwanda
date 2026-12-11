@@ -1,6 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useMemo, useEffect, useState } from 'react';
 import { api, qs } from '../api';
 import { useAuth } from '../auth';
+import {
+  ColumnDef,
+  ColumnPicker,
+  ExportMenu,
+  PrintButton,
+  downloadExport,
+  exportQuery,
+  useColumnPrefs,
+  visibleColumns,
+  type ExportFormat,
+} from '../components/DataTools';
 import { Alert, Card, Field, Modal, PageHead, Pager, StatusBadge, fmtDate, fmtMoney, useLoad } from '../components/ui';
 import { useLanguages } from '../languages';
 import type { Customer, CustomerDetails, CustomerLookup, Page, PinStatus } from '../types';
@@ -15,6 +26,8 @@ export default function Customers() {
   const [editing, setEditing] = useState<Customer | null>(null);
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
+  const [exportError, setExportError] = useState('');
+  const [exporting, setExporting] = useState(false);
   const { data, error, reload } = useLoad(
     () => can('CUSTOMER_VIEW')
       ? api.get<Page<Customer>>(`/api/admin/customers${qs({ q, status, page, size: 25 })}`)
@@ -22,7 +35,7 @@ export default function Customers() {
     [q, status, page],
   );
 
-  async function act(c: Customer, path: string, label: string) {
+  const act = useCallback(async (c: Customer, path: string, label: string) => {
     if (!confirm(`${label} for ${c.clientName ?? c.msisdn}?`)) return;
     setActionError('');
     try {
@@ -32,6 +45,64 @@ export default function Customers() {
     } catch (e) {
       setActionError((e as Error).message);
     }
+  }, [reload]);
+
+    const columnDefs: ColumnDef<Customer>[] = useMemo(() => [
+    { id: 'msisdn', label: 'Phone', className: 'mono', render: (c) => c.msisdn },
+    { id: 'clientName', label: 'Name', render: (c) => c.clientName ?? '—' },
+    { id: 'status', label: 'Status', render: (c) => <StatusBadge status={c.status} /> },
+    { id: 'language', label: 'Language', render: (c) => languageLabel(c.language) },
+    { id: 'termsAccepted', label: 'Terms', render: (c) => <StatusBadge status={c.termsAccepted ? 'ACCEPTED' : 'NOT_ACCEPTED'} /> },
+    {
+      id: 'registrationChannel',
+      label: 'Registered via',
+      render: (c) => (c.registrationChannel === 'PORTAL'
+        ? `Portal · ${c.onboardedBy ?? ''}`
+        : c.registrationChannel === 'SELF' ? 'Self (first dial)' : '—'),
+    },
+    { id: 'onboardedBy', label: 'Onboarded by', defaultVisible: false, render: (c) => c.onboardedBy ?? '—' },
+    { id: 'email', label: 'Email', defaultVisible: false, render: (c) => c.email ?? '—' },
+    { id: 'clientId', label: 'Client ID', defaultVisible: false, className: 'mono', render: (c) => c.clientId ?? '—' },
+    { id: 'lastLoginAt', label: 'Last login', render: (c) => fmtDate(c.lastLoginAt) },
+    { id: 'lockedAt', label: 'Locked at', defaultVisible: false, render: (c) => fmtDate(c.lockedAt) },
+    { id: 'createdAt', label: 'Created', defaultVisible: false, render: (c) => fmtDate(c.createdAt) },
+    {
+      id: 'actions',
+      label: 'Actions',
+      exportable: false,
+      render: (c) => (
+        <div className="actions">
+          <button className="btn secondary small" onClick={() => setEditing(c)}>Details</button>
+          {c.status === 'LOCKED' && can('CUSTOMER_PIN_UNLOCK') && (
+            <button className="btn secondary small" onClick={() => act(c, 'unlock', 'Unlock PIN')}>Unlock</button>
+          )}
+          {c.status !== 'DISABLED' && can('CUSTOMER_PIN_RESET') && (
+            <button className="btn secondary small" onClick={() => act(c, 'reset-pin', 'Reset PIN')}>Reset PIN</button>
+          )}
+          {can('CUSTOMER_DISABLE') && (c.status === 'DISABLED'
+            ? <button className="btn secondary small" onClick={() => act(c, 'enable', 'Enable USSD access')}>Enable</button>
+            : <button className="btn ghost small" onClick={() => act(c, 'disable', 'Disable USSD access')}>Disable</button>)}
+        </div>
+      ),
+    },
+  ], [act, can, languageLabel]);
+
+  const prefs = useColumnPrefs('portal.columns.customers', columnDefs);
+  const shown = visibleColumns(columnDefs, prefs.visible);
+
+  async function doExport(format: ExportFormat) {
+    setExportError('');
+    setExporting(true);
+    try {
+      await downloadExport(
+        `/api/admin/customers/export${exportQuery({ q, status }, format, prefs.exportParam())}`,
+        `customers.${format}`,
+      );
+    } catch (e) {
+      setExportError((e as Error).message);
+    } finally {
+      setExporting(false);
+    }
   }
 
   return (
@@ -39,10 +110,10 @@ export default function Customers() {
       <PageHead title="Customers" subtitle="Clients registered for the USSD channel"
         actions={can('CUSTOMER_ONBOARD') && <button className="btn" onClick={() => setOnboarding(true)}>Onboard customer</button>} />
       <Alert kind="success">{notice}</Alert>
-      <Alert>{error || actionError}</Alert>
+      <Alert>{error || actionError || exportError}</Alert>
       {can('CUSTOMER_VIEW') && (
         <Card>
-          <div className="toolbar">
+          <div className="toolbar no-print">
             <input placeholder="Search phone or name" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
             <select value={status} onChange={(e) => { setStatus(e.target.value as PinStatus | ''); setPage(0); }}>
               <option value="">All statuses</option>
@@ -51,31 +122,24 @@ export default function Customers() {
               <option value="LOCKED">Locked</option>
               <option value="DISABLED">Disabled</option>
             </select>
+            <ColumnPicker columns={columnDefs} visible={prefs.visible} onToggle={prefs.toggle} onReset={prefs.reset} />
+            <ExportMenu onExport={doExport} busy={exporting} />
+            <PrintButton />
           </div>
-          <div className="table-wrap">
+          <div className="table-wrap printable-area">
             <table>
-              <thead><tr><th>Phone</th><th>Name</th><th>Status</th><th>Language</th><th>Terms</th><th>Registered via</th><th>Last login</th><th></th></tr></thead>
+              <thead>
+                <tr>{shown.map((c) => <th key={c.id} className={c.className}>{c.label}</th>)}</tr>
+              </thead>
               <tbody>
-                {data?.content.length === 0 && <tr><td colSpan={8} className="empty">No customers found.</td></tr>}
+                {data?.content.length === 0 && (
+                  <tr><td colSpan={shown.length} className="empty">No customers found.</td></tr>
+                )}
                 {data?.content.map((c) => (
                   <tr key={c.msisdn}>
-                    <td className="mono">{c.msisdn}</td>
-                    <td>{c.clientName ?? '—'}</td>
-                    <td><StatusBadge status={c.status} /></td>
-                    <td>{languageLabel(c.language)}</td>
-                    <td><StatusBadge status={c.termsAccepted ? 'ACCEPTED' : 'NOT_ACCEPTED'} /></td>
-                    <td>{c.registrationChannel === 'PORTAL' ? `Portal · ${c.onboardedBy ?? ''}` : c.registrationChannel === 'SELF' ? 'Self (first dial)' : '—'}</td>
-                    <td>{fmtDate(c.lastLoginAt)}</td>
-                    <td>
-                      <div className="actions">
-                        <button className="btn secondary small" onClick={() => setEditing(c)}>Details</button>
-                        {c.status === 'LOCKED' && can('CUSTOMER_PIN_UNLOCK') && <button className="btn secondary small" onClick={() => act(c, 'unlock', 'Unlock PIN')}>Unlock</button>}
-                        {c.status !== 'DISABLED' && can('CUSTOMER_PIN_RESET') && <button className="btn secondary small" onClick={() => act(c, 'reset-pin', 'Reset PIN')}>Reset PIN</button>}
-                        {can('CUSTOMER_DISABLE') && (c.status === 'DISABLED'
-                          ? <button className="btn secondary small" onClick={() => act(c, 'enable', 'Enable USSD access')}>Enable</button>
-                          : <button className="btn ghost small" onClick={() => act(c, 'disable', 'Disable USSD access')}>Disable</button>)}
-                      </div>
-                    </td>
+                    {shown.map((col) => (
+                      <td key={col.id} className={col.className}>{col.render(c)}</td>
+                    ))}
                   </tr>
                 ))}
               </tbody>
@@ -173,7 +237,6 @@ function DetailsModal({ customer, canEdit, onClose, onDone }: {
   );
 }
 
-
 function OnboardModal({ onClose, onDone, currency }: {
   onClose: () => void; onDone: (c: Customer) => void; currency: string;
 }) {
@@ -224,9 +287,7 @@ function OnboardModal({ onClose, onDone, currency }: {
       </div>
 
       {lookup && !lookup.foundInCoreBanking && (
-        <Alert kind="info">
-          No core-banking client uses {lookup.msisdn}.
-        </Alert>
+        <Alert kind="info">No core-banking client uses {lookup.msisdn}.</Alert>
       )}
 
       {lookup?.client && (

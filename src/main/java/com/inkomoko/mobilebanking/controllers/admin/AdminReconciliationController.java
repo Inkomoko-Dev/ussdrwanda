@@ -12,23 +12,21 @@ import com.inkomoko.mobilebanking.repositories.RepaymentTransactionRepository;
 import com.inkomoko.mobilebanking.security.AdminActor;
 import com.inkomoko.mobilebanking.services.ReconciliationService;
 import com.inkomoko.mobilebanking.services.RepaymentService;
+import com.inkomoko.mobilebanking.utils.export.ExportColumns;
+import com.inkomoko.mobilebanking.utils.export.TableExport;
+import com.inkomoko.mobilebanking.utils.export.TableExport.Column;
+import com.inkomoko.mobilebanking.utils.export.TableExport.Format;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.apache.poi.ss.usermodel.Row;
-import org.apache.poi.ss.usermodel.Sheet;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.io.ByteArrayOutputStream;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,38 +53,6 @@ public class AdminReconciliationController {
     private final ReconciliationService reconciliationService;
     private final RepaymentService repayments;
 
-    private static byte[] workbook(List<RepaymentTransaction> rows) throws java.io.IOException {
-        String[] headers = { "Reference", "Phone", "Loan", "Amount", "Currency", "Status", "Network",
-                "Gateway ref", "Telecom ref", "Core-banking txn", "Created", "Paid", "Posted", "Note" };
-        try (XSSFWorkbook book = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Sheet sheet = book.createSheet("Repayments");
-            Row head = sheet.createRow(0);
-            for (int i = 0; i < headers.length; i++) head.createCell(i).setCellValue(headers[i]);
-            int r = 1;
-            for (RepaymentTransaction t : rows) {
-                Row row = sheet.createRow(r++);
-                int c = 0;
-                row.createCell(c++).setCellValue(text(t.getReference()));
-                row.createCell(c++).setCellValue(text(t.getMsisdn()));
-                row.createCell(c++).setCellValue(text(t.getLoanAccountNo()));
-                if (t.getAmount() != null) row.createCell(c++).setCellValue(t.getAmount().doubleValue());
-                else row.createCell(c++).setCellValue("");
-                row.createCell(c++).setCellValue(text(t.getCurrency()));
-                row.createCell(c++).setCellValue(t.getStatus() == null ? "" : t.getStatus().name());
-                row.createCell(c++).setCellValue(t.getTelecom() == null ? "" : t.getTelecom().name());
-                row.createCell(c++).setCellValue(text(t.getGatewayRef()));
-                row.createCell(c++).setCellValue(text(t.getTelecomRef()));
-                row.createCell(c++).setCellValue(text(t.getFineractTxnId()));
-                row.createCell(c++).setCellValue(text(t.getCreatedAt()));
-                row.createCell(c++).setCellValue(text(t.getPaidAt()));
-                row.createCell(c++).setCellValue(text(t.getPostedAt()));
-                row.createCell(c).setCellValue(text(t.getFailureReason()));
-            }
-            book.write(out);
-            return out.toByteArray();
-        }
-    }
-
     private static String text(Object value) {
         return value == null ? "" : value.toString();
     }
@@ -108,16 +74,33 @@ public class AdminReconciliationController {
 
     @GetMapping("/repayments/export")
     @PreAuthorize("hasAuthority('REPAYMENT_VIEW')")
-    @Operation(summary = "Excel of repayments matching the same search and status as the list")
+    @Operation(summary = "Export repayments as CSV, Excel or PDF (optional columns=key1,key2)")
     public ResponseEntity<byte[]> export(@RequestParam(required = false) ETransactionStatus status,
-                                         @RequestParam(required = false) String q) throws java.io.IOException {
+                                         @RequestParam(required = false) String q,
+                                         @RequestParam(defaultValue = "xlsx") String format,
+                                         @RequestParam(required = false) String columns) {
         String query = q == null ? "" : q.trim();
         List<RepaymentTransaction> rows = txRepo.search(query, status, PageRequest.of(0, 20_000)).getContent();
-        byte[] body = workbook(rows);
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=repayments.xlsx")
-                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .body(body);
+        Format fmt = Format.of(format);
+        List<Column> cols = TableExport.select(ExportColumns.REPAYMENTS, columns);
+        return TableExport.attachment(fmt, "repayments", "Repayments", cols,
+                TableExport.rows(cols, rows, t -> key -> switch (key) {
+                    case "reference" -> text(t.getReference());
+                    case "msisdn" -> text(t.getMsisdn());
+                    case "loanAccountNo" -> text(t.getLoanAccountNo());
+                    case "amount" -> t.getAmount() == null ? "" : t.getAmount().toPlainString();
+                    case "currency" -> text(t.getCurrency());
+                    case "status" -> t.getStatus() == null ? "" : t.getStatus().name();
+                    case "telecom" -> t.getTelecom() == null ? "" : t.getTelecom().name();
+                    case "gatewayRef" -> text(t.getGatewayRef());
+                    case "telecomRef" -> text(t.getTelecomRef());
+                    case "fineractTxnId" -> text(t.getFineractTxnId());
+                    case "createdAt" -> text(t.getCreatedAt());
+                    case "paidAt" -> text(t.getPaidAt());
+                    case "postedAt" -> text(t.getPostedAt());
+                    case "failureReason" -> text(t.getFailureReason());
+                    default -> "";
+                }));
     }
 
     @GetMapping("/repayments/{reference}")

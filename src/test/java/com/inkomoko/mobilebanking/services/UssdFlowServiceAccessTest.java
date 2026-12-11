@@ -44,7 +44,8 @@ class UssdFlowServiceAccessTest {
     private static final String MSISDN = "250788000001";
     private static final String SESSION = "sess-1";
     private static final String LANG_MENU = "Welcome to Inkomoko\n1. English\n2. Kinyarwanda\n3. Francais";
-    private static final String NOT_LINKED = "This number is not linked to any loan. Contact Inkomoko 0788363555.";
+    private static final String NOT_REGISTERED =
+            "This number is not registered with Inkomoko. Please contact Inkomoko 0788363555 for support.";
     private static final String MAIN = "Welcome to the Inkomoko Loan App\n1. Loan\n0. Exit";
 
     @Mock private UssdSessionRepository sessionRepo;
@@ -72,11 +73,11 @@ class UssdFlowServiceAccessTest {
 
     @BeforeEach
     void stubs() {
-        ussd.setServiceCode("662*105");
+        ussd.setServiceCode("311");
         ussd.setSessionTimeoutSeconds(120);
         ussd.setPinLength(4);
         lenient().when(props.getUssd()).thenReturn(ussd);
-        lenient().when(countries.serviceCode()).thenReturn("662*105");
+        lenient().when(countries.serviceCode()).thenReturn("311");
         lenient().when(countries.languages()).thenReturn(List.of("en", "rw", "fr"));
         lenient().when(languagePreferenceService.defaultLanguage()).thenReturn("en");
         lenient().when(languagePreferenceService.chosenLanguage(anyString())).thenReturn(Optional.empty());
@@ -90,7 +91,7 @@ class UssdFlowServiceAccessTest {
             return inv.getArgument(2);
         });
         lenient().when(headings.languageMenu(any())).thenReturn(LANG_MENU);
-        lenient().when(headings.notRegistered(anyString(), anyString())).thenReturn(NOT_LINKED);
+        lenient().when(headings.notRegistered(anyString(), anyString())).thenReturn(NOT_REGISTERED);
     }
 
     @Test
@@ -128,7 +129,7 @@ class UssdFlowServiceAccessTest {
         UssdFlowService.Result r = dial();
 
         assertFalse(r.continueSession());
-        assertEquals(NOT_LINKED, r.text());
+        assertEquals(NOT_REGISTERED, r.text());
         assertEquals(ESessionEndReason.NOT_REGISTERED, r.session().getEndReason());
         verify(headings, never()).languageMenu(any());
     }
@@ -140,7 +141,7 @@ class UssdFlowServiceAccessTest {
         when(common.home(open)).thenReturn(MAIN);
 
         UssdFlowService.Result r = flow.handle(new UssdFlowService.Inbound(
-                SESSION, MSISDN, "00", "MTN", "662*105", "gw-1", "1700000000001", 0));
+                SESSION, MSISDN, "00", "MTN", "311", "gw-1", "1700000000001", 0));
 
         assertTrue(r.continueSession());
         assertEquals(MAIN, r.text());
@@ -150,7 +151,7 @@ class UssdFlowServiceAccessTest {
 
     private UssdFlowService.Result dial() {
         return flow.handle(new UssdFlowService.Inbound(
-                SESSION, MSISDN, "662*105", "MTN", "662*105", "gw-1", "1700000000000", 1));
+                SESSION, MSISDN, "311", "MTN", "311", "gw-1", "1700000000000", 1));
     }
 
     private static UssdSession authenticatedServiceSession() {

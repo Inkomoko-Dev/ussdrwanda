@@ -6,21 +6,23 @@ import com.inkomoko.mobilebanking.services.SessionAnalyticsService.MsisdnVisits;
 import com.inkomoko.mobilebanking.services.SessionAnalyticsService.SessionSummary;
 import com.inkomoko.mobilebanking.services.SessionAnalyticsService.SessionView;
 import com.inkomoko.mobilebanking.utils.DateUtility;
+import com.inkomoko.mobilebanking.utils.export.ExportColumns;
+import com.inkomoko.mobilebanking.utils.export.TableExport;
+import com.inkomoko.mobilebanking.utils.export.TableExport.Column;
+import com.inkomoko.mobilebanking.utils.export.TableExport.Format;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /** USSD session log and visits per phone number (the basis for checking the monthly USSD bill). */
 @RestController
@@ -70,38 +72,71 @@ public class AdminSessionController {
                 service.visitsByMsisdn(r.start, r.end, msisdn, pageRequest(page, size))));
     }
 
-    @GetMapping(value = "/export", produces = "text/csv")
-    @Operation(summary = "Session log as CSV")
+    @GetMapping("/export")
+    @Operation(summary = "Session log as CSV, Excel or PDF")
     public ResponseEntity<byte[]> exportSessions(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String msisdn,
-            @RequestParam(required = false) String status) {
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "csv") String format,
+            @RequestParam(required = false) String columns) {
         Range r = Range.of(from, to);
-        return csv("ussd-sessions_" + r.label() + ".csv",
-                service.sessionsCsv(r.start, r.end, msisdn, status, MAX_EXPORT_ROWS));
+        Format fmt = Format.of(format);
+        List<Column> cols = TableExport.select(ExportColumns.SESSIONS, columns);
+        List<SessionView> rows = service.sessions(r.start, r.end, msisdn, status, PageRequest.of(0, MAX_EXPORT_ROWS)).getContent();
+        return TableExport.attachment(fmt, "ussd-sessions_" + r.label(), "USSD sessions", cols,
+                TableExport.rows(cols, rows, v -> key -> switch (key) {
+                    case "startedAt" -> text(v.startedAt());
+                    case "endedAt" -> text(v.endedAt());
+                    case "msisdn" -> text(v.msisdn());
+                    case "clientName" -> text(v.clientName());
+                    case "networkCode" -> text(v.networkCode());
+                    case "language" -> text(v.language());
+                    case "status" -> text(v.status());
+                    case "lastScreen" -> text(v.lastScreen());
+                    case "authenticated" -> v.authenticated() ? "yes" : "no";
+                    case "screens" -> String.valueOf(v.screens());
+                    case "durationSeconds" -> String.valueOf(v.durationSeconds());
+                    case "sessionId" -> text(v.sessionId());
+                    default -> "";
+                }));
     }
 
-    @GetMapping(value = "/by-msisdn/export", produces = "text/csv")
-    @Operation(summary = "Visits per phone number as CSV")
+    @GetMapping("/by-msisdn/export")
+    @Operation(summary = "Visits per phone number as CSV, Excel or PDF")
     public ResponseEntity<byte[]> exportByMsisdn(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(required = false) String msisdn) {
+            @RequestParam(required = false) String msisdn,
+            @RequestParam(defaultValue = "csv") String format,
+            @RequestParam(required = false) String columns) {
         Range r = Range.of(from, to);
-        return csv("ussd-visits-by-phone_" + r.label() + ".csv",
-                service.visitsCsv(r.start, r.end, msisdn, MAX_EXPORT_ROWS));
+        Format fmt = Format.of(format);
+        List<Column> cols = TableExport.select(ExportColumns.VISITS, columns);
+        List<MsisdnVisits> rows = service.visitsByMsisdn(r.start, r.end, msisdn, PageRequest.of(0, MAX_EXPORT_ROWS)).getContent();
+        return TableExport.attachment(fmt, "ussd-visits-by-phone_" + r.label(), "Visits per phone", cols,
+                TableExport.rows(cols, rows, v -> key -> switch (key) {
+                    case "msisdn" -> text(v.msisdn());
+                    case "clientName" -> text(v.clientName());
+                    case "sessions" -> String.valueOf(v.sessions());
+                    case "completed" -> String.valueOf(v.completed());
+                    case "leftOrTimedOut" -> String.valueOf(v.leftOrTimedOut());
+                    case "notRegistered" -> String.valueOf(v.notRegistered());
+                    case "other" -> String.valueOf(v.other());
+                    case "screens" -> String.valueOf(v.screens());
+                    case "firstVisit" -> text(v.firstVisit());
+                    case "lastVisit" -> text(v.lastVisit());
+                    default -> "";
+                }));
     }
 
     private static PageRequest pageRequest(int page, int size) {
         return PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 200));
     }
 
-    private static ResponseEntity<byte[]> csv(String filename, String body) {
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
-                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
-                .body(body.getBytes(StandardCharsets.UTF_8));
+    private static String text(Object v) {
+        return v == null ? "" : v.toString();
     }
 
     /** Inclusive calendar-day range; defaults to the current month to date (Kigali time). */

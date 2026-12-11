@@ -27,8 +27,8 @@ export default function CountryForm({ value, onChange, disabled }: {
     <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0 }}>
       <div className="form-grid">
         <Field label="Country name"><input value={value.name} onChange={(e) => set('name', e.target.value)} /></Field>
-        <Field label="USSD shortcode" help="What customers dial, e.g. 662*105 for *662*105#">
-          <input value={value.ussdServiceCode ?? ''} placeholder="662*105"
+        <Field label="USSD shortcode" help="What customers dial, e.g. 311 for *311#">
+          <input value={value.ussdServiceCode ?? ''} placeholder="311"
             onChange={(e) => set('ussdServiceCode', e.target.value.replace(/[^0-9*#]/g, ''))} />
         </Field>
         <Field label="Dialing code" help="Without +, e.g. 250">

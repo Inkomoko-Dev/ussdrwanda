@@ -34,7 +34,7 @@ public class CountryConfig {
     private String languages;
     private String mobileNetworks;
     private String helpline;
-    /** Digits customers dial, without * and #. Example: 662*105 for *662*105#. */
+    /** Digits customers dial, without * and #. Example: 311 for *311#. */
     private String ussdServiceCode;
     private BigDecimal minRepayment;
     private BigDecimal maxRepayment;

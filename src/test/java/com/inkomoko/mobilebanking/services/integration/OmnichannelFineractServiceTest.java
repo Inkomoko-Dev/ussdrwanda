@@ -63,6 +63,23 @@ class OmnichannelFineractServiceTest {
         assertTrue(fineract.findClientByMsisdn("250788000099").isEmpty());
     }
 
+    /** Omnichannel returns HTTP 200 + success:false + "Customer not found" (not a real 404). */
+    @Test
+    void emptyWhenProfileReturnsCustomerNotFoundOnHttp200() {
+        when(api.post(eq("/ussd/phone/validate"), any())).thenReturn(validate(false));
+        when(api.get(eq("/customer/profile"), any()))
+                .thenThrow(new OmnichannelException("Customer not found", 200, null, null));
+
+        assertTrue(fineract.findClientByMsisdn("250785642275").isEmpty());
+    }
+
+    @Test
+    void customerNotFoundMessageIsTreatedAsNotFound() {
+        assertTrue(new OmnichannelException("Customer not found", 200, null, null).isNotFound());
+        assertTrue(new OmnichannelException("missing", 404, "NOT_FOUND", null).isNotFound());
+        assertTrue(!new OmnichannelException("timeout", 503, "UNAVAILABLE", null).isNotFound());
+    }
+
     private static Map<String, Object> validate(boolean registered) {
         Map<String, Object> v = new LinkedHashMap<>();
         v.put("valid", true);

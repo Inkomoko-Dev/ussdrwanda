@@ -5,6 +5,10 @@ import com.inkomoko.mobilebanking.models.api.ApiResponse;
 import com.inkomoko.mobilebanking.models.api.portal.PortalDtos.*;
 import com.inkomoko.mobilebanking.security.AdminPrincipal;
 import com.inkomoko.mobilebanking.services.admin.CustomerService;
+import com.inkomoko.mobilebanking.utils.export.ExportColumns;
+import com.inkomoko.mobilebanking.utils.export.TableExport;
+import com.inkomoko.mobilebanking.utils.export.TableExport.Column;
+import com.inkomoko.mobilebanking.utils.export.TableExport.Format;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -15,12 +19,16 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 /** USSD customers: search, core-banking lookup, onboarding, PIN support, disable / enable. */
 @RestController
 @RequestMapping("/api/admin/customers")
 @Tag(name = "Admin - Customers")
 @RequiredArgsConstructor
 public class AdminCustomerController {
+
+    private static final int MAX_EXPORT_ROWS = 50_000;
 
     private final CustomerService customers;
 
@@ -31,6 +39,38 @@ public class AdminCustomerController {
                                                                 @RequestParam(defaultValue = "0") int page,
                                                                 @RequestParam(defaultValue = "25") int size) {
         return ResponseEntity.ok(ApiResponse.ok("Customers", customers.list(q, status, page, size)));
+    }
+
+    @GetMapping("/export")
+    @PreAuthorize("hasAuthority('CUSTOMER_VIEW')")
+    @Operation(summary = "Export customers as CSV, Excel or PDF (optional columns=key1,key2)")
+    public ResponseEntity<byte[]> export(@RequestParam(required = false) String q,
+                                         @RequestParam(required = false) EPinStatus status,
+                                         @RequestParam(defaultValue = "csv") String format,
+                                         @RequestParam(required = false) String columns) {
+        Format fmt = Format.of(format);
+        List<Column> cols = TableExport.select(ExportColumns.CUSTOMERS, columns);
+        List<CustomerView> rows = customers.list(q, status, 0, MAX_EXPORT_ROWS).getContent();
+        return TableExport.attachment(fmt, "customers", "Customers", cols,
+                TableExport.rows(cols, rows, c -> key -> switch (key) {
+                    case "msisdn" -> c.msisdn();
+                    case "clientName" -> text(c.clientName());
+                    case "status" -> c.status() == null ? "" : c.status().name();
+                    case "language" -> text(c.language());
+                    case "termsAccepted" -> c.termsAccepted() ? "Accepted" : "Not accepted";
+                    case "registrationChannel" -> text(c.registrationChannel());
+                    case "onboardedBy" -> text(c.onboardedBy());
+                    case "email" -> text(c.email());
+                    case "clientId" -> c.clientId() == null ? "" : c.clientId().toString();
+                    case "lastLoginAt" -> text(c.lastLoginAt());
+                    case "lockedAt" -> text(c.lockedAt());
+                    case "createdAt" -> text(c.createdAt());
+                    default -> "";
+                }));
+    }
+
+    private static String text(Object v) {
+        return v == null ? "" : v.toString();
     }
 
     @GetMapping("/lookup")

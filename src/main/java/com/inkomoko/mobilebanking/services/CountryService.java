@@ -56,7 +56,7 @@ public class CountryService {
         return active().map(CountryConfig::languageList).orElse(DEFAULT_LANGUAGES);
     }
 
-    /** Shortcode of the active country, for example 662*105. Falls back to application.properties. */
+    /** Shortcode of the active country, for example 311. Falls back to application.properties. */
     public String serviceCode() {
         return active().map(CountryConfig::getUssdServiceCode).filter(s -> s != null && !s.isBlank())
                 .orElse(props.getUssd().getServiceCode());
@@ -149,7 +149,7 @@ public class CountryService {
         if (r.ussdServiceCode() != null && !r.ussdServiceCode().isBlank()) {
             String code = UssdInputParser.normalizeServiceCode(r.ussdServiceCode());
             if (!code.matches("[0-9]+(\\*[0-9]+)*")) {
-                throw new IllegalArgumentException("USSD shortcode must look like 662*105 or 311");
+                throw new IllegalArgumentException("USSD shortcode must look like 311");
             }
             c.setUssdServiceCode(code);
         }

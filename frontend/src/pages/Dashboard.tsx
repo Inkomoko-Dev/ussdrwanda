@@ -7,6 +7,13 @@ import {CartesianGrid,Line,LineChart,ResponsiveContainer,Tooltip,XAxis,YAxis,
 } from 'recharts';
 import { api, qs } from '../api';
 import { useAuth } from '../auth';
+import {
+  ExportMenu,
+  PrintButton,
+  downloadExport,
+  exportQuery,
+  type ExportFormat,
+} from '../components/DataTools';
 import {Alert,PageHead,StatusBadge,fmtMoney,useLoad,
 } from '../components/ui';
 
@@ -114,6 +121,8 @@ export default function Dashboard() {
   );
   const [to, setTo] = useState(todayValue);
   const [period, setPeriod] = useState('30D');
+  const [exportError, setExportError] = useState('');
+  const [exporting, setExporting] = useState(false);
 
   const {
     data,
@@ -336,12 +345,36 @@ export default function Dashboard() {
                   className={loading ? 'db-spin' : ''}
                 />
               </button>
+              <div className="no-print" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <ExportMenu
+                  busy={exporting}
+                  onExport={async (format: ExportFormat) => {
+                    setExportError('');
+                    setExporting(true);
+                    try {
+                      await downloadExport(
+                        `/api/admin/reports/summary/export${exportQuery({ from, to }, format, 'metric,value')}`,
+                        `report-summary.${format}`,
+                      );
+                      await downloadExport(
+                        `/api/admin/reports/by-day/export${exportQuery({ from, to }, format, 'day,sessions,phones')}`,
+                        `report-by-day.${format}`,
+                      );
+                    } catch (e) {
+                      setExportError((e as Error).message);
+                    } finally {
+                      setExporting(false);
+                    }
+                  }}
+                />
+                <PrintButton targetSelector=".dashboard-page" />
+              </div>
             </div>
           </div>
         }
       />
 
-      <Alert>{error}</Alert>
+      <Alert>{error || exportError}</Alert>
 
       {loading && !data && (
         <div className="db-loading">
